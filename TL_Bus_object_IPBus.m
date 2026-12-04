@@ -7,8 +7,8 @@
 % 
 %--------------------------*---------------------------
 %% User inputs
-modelName = 'your_Model_Name';
-blockPath = 'your_Model_Name';
+modelName = 'AL_Retraction_Confidence';
+blockPath = 'AL_Retraction_Confidence';
 busName   = 'MyBus';
 
 
@@ -17,7 +17,7 @@ load_system(modelName);
 
 %% STEP 1: Get all blocks (do NOT rely only on MaskType)
 allBlocks = find_system(blockPath, ...
-    'SearchDepth', 1, ...
+    'SearchDepth', Inf, ...
     'FollowLinks', 'on', ...
     'LookUnderMasks', 'all');
 
@@ -96,6 +96,17 @@ finalPath = strcat(finalPath{1}, finalPath{2});
 dt=dsdd('get', finalPath, 'Type');
 
     %% Map TargetLink datatype → Simulink datatype
+    % dsdd can return the type as a cell array or string array.  Convert
+    % it to one scalar character vector before using it in SWITCH.
+    if iscell(dt)
+        dt = dt{1};
+    end
+    if isstring(dt)
+        dt = dt(1);
+    end
+    dt = char(dt);
+    dt = strtrim(dt);
+
     switch lower(dt)
         case {'bool','boolean'}
             slType = 'boolean';
