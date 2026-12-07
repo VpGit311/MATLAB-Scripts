@@ -8,8 +8,8 @@
 %--------------------------*---------------------------
 %% Executing Testcases
 %% User inputs
-modelName = 'your_Model_Name';
-blockPath = 'your_Model_Name';
+modelName = 'AL_Retraction_Confidence';
+blockPath = 'AL_Retraction_Confidence';
 busName   = 'MyBus';
 
 
@@ -18,7 +18,7 @@ load_system(modelName);
 
 %% STEP 1: Get all blocks (do NOT rely only on MaskType)
 allBlocks = find_system(blockPath, ...
-    'SearchDepth', 1, ...
+    'SearchDepth', Inf, ...
     'FollowLinks', 'on', ...
     'LookUnderMasks', 'all');
 
@@ -31,7 +31,7 @@ for i = 1:length(allBlocks)
     try
         maskType = get_param(blk, 'MaskType');
 
-        % Case 1: If MaskType is TL_Inport (your requested condition)
+        % Identify TargetLink output ports by their mask type.
         if strcmp(maskType, 'TL_Outport')
             outports{end+1} = blk; %#ok<SAGROW>
             continue;
@@ -44,7 +44,7 @@ for i = 1:length(allBlocks)
 end
 
 if isempty(outports)
-    error('No TargetLink input ports found.');
+    error('No TargetLink output ports found.');
 end
 
 %% STEP 3: Sort based on port number (serial order)
@@ -52,7 +52,7 @@ portNumbers = zeros(length(outports),1);
 
 for i = 1:length(outports)
     try
-        portNumbers(i) = str2double(get_param(inports{i}, 'Port'));
+        portNumbers(i) = str2double(get_param(outports{i}, 'Port'));
     catch
         portNumbers(i) = i;
     end
@@ -82,21 +82,41 @@ for i = 1:length(outports)
         end
     end
 
-    tokens = regexp(dt, '''variable'',''(.*?)''', 'tokens');
+    % MaskValues is commonly returned as a cell array for TL_Outport
+    % blocks. Convert all values to one character vector before parsing.
+    if iscell(dt)
+        dt = strjoin(string(dt), ' ');
+    elseif isstring(dt)
+        dt = strjoin(dt, ' ');
+    end
+    dt = char(dt);
 
+    % Extract the TargetLink variable path from the mask parameters.
+    tokens = regexp(dt, '''variable''\s*,\s*''([^'']+)''', ...
+        'tokens', 'once');
 
-if ~isempty(tokens)
-    varPath = tokens{1}{1};
-else
-    error('Variable path not found');
-end
+    if isempty(tokens)
+        warning('Skipping TargetLink output port "%s": variable path not found.', sigName);
+        continue;
+    end
+    varPath = tokens{1};
 
-% Add required prefix
-finalPath = ['/Pool/Variables/' varPath];
-finalPath = strcat(finalPath{1}, finalPath{2});
-dt=dsdd('get', finalPath, 'Type');
+    % Add required prefix and read the TargetLink datatype.
+    finalPath = ['/Pool/Variables/' varPath];
+    dt = dsdd('get', finalPath, 'Type');
 
     %% Map TargetLink datatype → Simulink datatype
+    % dsdd can return the type as a cell array or string array. Convert
+    % it to one scalar character vector before using it in SWITCH.
+    if iscell(dt)
+        dt = dt{1};
+    end
+    if isstring(dt)
+        dt = dt(1);
+    end
+    dt = char(dt);
+    dt = strtrim(dt);
+
     switch lower(dt)
         case {'bool','boolean'}
             slType = 'boolean';
