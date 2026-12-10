@@ -37,7 +37,7 @@ function report = assignTLPortVariables(modelName, varargin)
         all(x>=0)&&all(fix(x)==x));
     addParameter(parser,'MinimumRemainingLength',8, ...
         @(x)isnumeric(x)&&isscalar(x)&&isfinite(x)&&x>=1&&fix(x)==x);
-    addParameter(parser,'CaseSensitive',false, ...
+    addParameter(parser,'CaseSensitive',true, ...
         @(x)islogical(x)&&isscalar(x));
     addParameter(parser,'DDPrefix','', ...
         @(x)ischar(x)||isstring(x));
@@ -434,13 +434,13 @@ end
 
 function objectPath = getDDObjectPath(objectHandle)
     objectPath = '';
-    % TargetLink 2025-B does not support dsdd('GetPath',...). Start with
-    % supported attribute/API variants to avoid command-list warnings.
+    % Use normalizedPath so the value passed to tl_set is rooted at /Pool
+    % rather than including the internal //DD0 workspace prefix.
     try
-        objectPath = dsdd('GetAttribute',objectHandle,'path');
+        objectPath = dsdd('GetAttribute',objectHandle,'normalizedPath');
     catch
         try
-            objectPath = dsdd('GetAttribute',objectHandle,'Path');
+            objectPath = dsdd('GetAttribute',objectHandle,'path');
         catch
             try
                 objectPath = dsdd('Get',objectHandle,'Path');
@@ -449,8 +449,10 @@ function objectPath = getDDObjectPath(objectHandle)
             end
         end
     end
-    if iscell(objectPath)&&numel(objectPath)==1, objectPath=objectPath{1}; end
+    if iscell(objectPath)&&isscalar(objectPath), objectPath=objectPath{1}; end
     objectPath = char(string(objectPath));
+    objectPath = regexprep(objectPath,'^//DD\d+','');
+    objectPath = regexprep(objectPath,'^/+','/');
 end
 
 function result = findMatchingDDVariables(ddVariables,portName, ...
@@ -617,9 +619,10 @@ function candidates = createNameCandidates(originalName,skipCharacters, ...
 end
 
 function normalizedName = basicNormalizeName(originalName)
-    normalizedName=lower(strtrim(string(originalName)));
+    % Preserve case: matching is case-sensitive by default for port/DD names.
+    normalizedName=strtrim(string(originalName));
     normalizedName=regexprep(normalizedName,'[\s_\-]+','');
-    normalizedName=regexprep(normalizedName,'[^a-z0-9]','');
+    normalizedName=regexprep(normalizedName,'[^A-Za-z0-9]','');
 end
 
 function [isTLPort,supportedProperties] = ...
@@ -802,5 +805,45 @@ function outputNumber = makeScalarNumber(inputValue)
     end
     values=double(inputValue(:)); values=values(isfinite(values));
     if isempty(values), outputNumber=0; else, outputNumber=values(1); end
+end
+
+function outputText = firstString(inputValue)
+    % Return the first non-empty scalar string from a string-like value.
+    outputText = "";
+    if nargin == 0 || isempty(inputValue)
+        return;
+    end
+
+    try
+        values = string(inputValue);
+    catch
+        return;
+    end
+
+    values = values(:);
+    values = values(~ismissing(values));
+    values = values(strlength(strtrim(values)) > 0);
+    if ~isempty(values)
+        outputText = values(1);
+    end
+end
+
+function outputNumber = firstNumber(inputValue)
+    % Return the first finite numeric value, or zero when none is available.
+    outputNumber = 0;
+    if nargin == 0 || isempty(inputValue)
+        return;
+    end
+
+    try
+        values = double(inputValue(:));
+    catch
+        return;
+    end
+
+    values = values(isfinite(values));
+    if ~isempty(values)
+        outputNumber = values(1);
+    end
 end
 

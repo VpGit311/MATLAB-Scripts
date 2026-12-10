@@ -13,9 +13,13 @@
 % The function assignTLPortVariables.m must be on the MATLAB path or in
 % the same folder as this script.
 
-modelName = 'Your Model Name';
-ddRoot = '/Pool/Variables';
+modelName = 'Retraction_model';
+% Search from /Pool so Find scans variables in every nested folder,
+% including /Pool/Variables/CL_Retraction and its subfolders.
+ddRoot = '/Pool';
+% Apply successful matches to the TargetLink ports.
 dryRun = false;
+% Empty prefix: try exact match first, then prefix/core-name matching.
 ddPrefix = '';
 reportFolder = fileparts(mfilename('fullpath'));
 reportFileName = [modelName '_TL_Port_DD_Report.xlsx'];
